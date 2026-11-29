@@ -167,3 +167,37 @@ def run_aco_path(source: str, destination: str):
     result = aco.find_optimal_path(source, destination)
     return result.to_dict()  # Includes disclaimer and hops
 ```
+
+## Live AIS Dashboard
+
+The existing FastAPI application scans `raw\`, `data\raw\`, and the sibling
+`shadow-fleet-detection-sna\data\raw\` directory for CSV, JSON, Parquet, and XLSX
+files (including each worksheet in an XLSX workbook). Set `SHADOW_FLEET_RAW_DIR`
+to override those locations. AIS data is normalized across common MMSI, IMO,
+vessel-name, position, course, speed, flag, type, and timestamp column aliases,
+then merged by MMSI and cached until a source file changes. Files or workbook
+sheets without a recognizable MMSI column are skipped. Proximity edges are
+oriented by first observation time within the same spatial/time bucket; this
+ordering is a graph convention, not proof of a transfer or encounter.
+
+Install backend dependencies and start the API from this project directory:
+
+```powershell
+pip install -r requirements.txt
+python -m uvicorn server:app --reload --port 8000
+```
+
+In another terminal, start the existing Vite frontend from `frontend\`:
+
+```powershell
+npm run dev
+```
+
+At startup the dashboard requests the 24 highest-risk vessels, the SNA graph,
+ACO pheromone scores, and analytics from `http://localhost:8000`; enforcement
+dispatches are posted to `/api/alerts`. When the API is unavailable it retains
+its built-in 24-vessel demonstration dataset. Isolation Forest anomalies are used
+to generate triage labels for the Random Forest because the raw AIS files do
+not provide verified illicit-activity labels; the resulting scores are
+exploratory indicators, not independently validated probabilities or findings
+of misconduct.

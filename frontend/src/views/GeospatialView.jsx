@@ -32,8 +32,121 @@ import {
 import { MOCK_STS_ZONES, MOCK_GAP_CORRIDORS } from '../data/mockData';
 import { DEMO_ENCOUNTERS } from '../services/demo/demoEncounters';
 import { getDemoTrajectory } from '../services/demo/demoTrajectories';
+import { apiClient } from '../services/api';
+import { getVesselByMmsi } from '../services/vessels';
 import RadarSweepOverlay from '../components/effects/RadarSweepOverlay';
 import HudCornerFrame from '../components/effects/HudCornerFrame';
+
+const getShipIconPath = (vesselType = '') => {
+  const type = String(vesselType).toLowerCase();
+  if (/(tanker|crude|oil|chemical|lng|lpg)/.test(type)) return '/ships/oil-tanker-line-512.png';
+  if (/(container|cargo|bulk|freighter)/.test(type)) return '/ships/container-ship-line-512.png';
+  if (/(cruise|passenger|ferry|yacht)/.test(type)) return '/ships/cruise-ship-line-512.png';
+  return '/ships/marine-radar-line-512.png';
+};
+
+const riskColorForTier = (tier) => {
+  if (tier === 'CRITICAL_MONITORING') return '#FF5C65';
+  if (tier === 'ELEVATED_ATTENTION') return '#F5B942';
+  if (tier === 'MODERATE_INTERACTION') return '#4285F4';
+  return '#39D98A';
+};
+
+const getCoordinatePair = (point) => {
+  if (Array.isArray(point) && point.length >= 2) {
+    if (point[0] == null || point[1] == null) return null;
+    const lat = Number(point[0]);
+    const lng = Number(point[1]);
+    return Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180
+      ? [lat, lng]
+      : null;
+  }
+  if (!point || typeof point !== 'object') return null;
+  const rawLat = point.lat ?? point.latitude;
+  const rawLng = point.lng ?? point.lon ?? point.longitude;
+  if (rawLat == null || rawLng == null) return null;
+  const lat = Number(rawLat);
+  const lng = Number(rawLng);
+  return Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180
+    ? [lat, lng]
+    : null;
+};
+
+const normalizeTrajectory = (trajectory = []) => (
+  Array.isArray(trajectory)
+    ? trajectory.filter(point => point && typeof point === 'object' &&
+      point.lat != null && (point.lng ?? point.lon) != null).map(point => ({
+        ...point,
+        lat: Number(point.lat),
+        lng: Number(point.lng ?? point.lon),
+        timestamp: point.timestamp ?? point.time ?? point.ts ?? 'AIS Record',
+      })).filter(point => Number.isFinite(point.lat) && Number.isFinite(point.lng) &&
+        Math.abs(point.lat) <= 90 && Math.abs(point.lng) <= 180)
+    : []
+);
+
+const getGapCorridor = (vessel, gap, index) => {
+  const from = getCoordinatePair(
+    gap?.from ?? gap?.start ?? gap?.start_position ?? gap?.last_known_position ??
+    gap?.last_known_pos ?? gap?.last_known_pos_coordinates ??
+    (gap?.last_known_lat != null || gap?.start_lat != null
+      ? { lat: gap.last_known_lat ?? gap.start_lat, lng: gap.last_known_lng ?? gap.last_known_lon ?? gap.start_lng ?? gap.start_lon }
+      : null)
+  );
+  const to = getCoordinatePair(
+    gap?.to ?? gap?.end ?? gap?.end_position ?? gap?.reappearance_position ??
+    gap?.reappearance_pos ?? gap?.reappearance_pos_coordinates ??
+    (gap?.reappearance_lat != null || gap?.end_lat != null
+      ? { lat: gap.reappearance_lat ?? gap.end_lat, lng: gap.reappearance_lng ?? gap.reappearance_lon ?? gap.end_lng ?? gap.end_lon }
+      : null)
+  );
+  if (!gap || !from || !to) return null;
+  const duration = gap.duration ?? (gap.duration_hours != null
+    ? `${gap.duration_hours}h`
+    : gap.duration_minutes != null ? `${(Number(gap.duration_minutes) / 60).toFixed(1)}h` : 'Unreported');
+  return {
+    from,
+    to,
+    name: gap.name || gap.gap_id || `${vessel.vessel_name || vessel.mmsi} AIS gap ${index + 1}`,
+    duration,
+    status: gap.status || gap.event_type || 'AIS_GAP',
+    vessel_mmsi: vessel.mmsi,
+  };
+};
+
+const getNeighborMmsi = (neighbor) => {
+  if (typeof neighbor === 'string' || typeof neighbor === 'number') return String(neighbor);
+  if (!neighbor || typeof neighbor !== 'object') return null;
+  const mmsi = neighbor.peer_mmsi ?? neighbor.mmsi ?? neighbor.vessel_mmsi ?? neighbor.id;
+  return mmsi == null ? null : String(mmsi);
+};
+
+const buildEncounterPairs = (vessels) => {
+  const pairs = new Map();
+  vessels.forEach(vessel => {
+    (Array.isArray(vessel.neighbors) ? vessel.neighbors : []).forEach(neighbor => {
+      const peerMmsi = getNeighborMmsi(neighbor);
+      if (!peerMmsi || peerMmsi === String(vessel.mmsi)) return;
+      const key = [String(vessel.mmsi), peerMmsi].sort().join(':');
+      if (pairs.has(key)) return;
+      const peer = vessels.find(v => String(v.mmsi) === peerMmsi);
+      if (!peer) return;
+      const details = neighbor && typeof neighbor === 'object' ? neighbor : {};
+      pairs.set(key, {
+        source_mmsi: String(vessel.mmsi),
+        source_name: vessel.vessel_name || vessel.mmsi,
+        target_mmsi: peerMmsi,
+        target_name: peer.vessel_name || peer.mmsi,
+        interaction_type: details.interaction_type || details.type || 'BILATERAL_ENCOUNTER',
+        interaction_count: Number(details.interaction_count ?? 1),
+        avg_duration_hours: Number(details.avg_duration_hours ?? 1),
+        avg_distance_nm: Number(details.avg_distance_nm ?? details.min_distance_nm ?? 0.1),
+        interaction_risk: Number(details.interaction_risk ?? details.risk ?? 0.5),
+      });
+    });
+  });
+  return Array.from(pairs.values());
+};
 
 const MAJOR_PORTS_AND_HOTSPOTS = [
   { name: "Laconic Gulf Anchorage (GR)", lat: 36.45, lng: 22.88, type: "STS_ANCHORAGE", desc: "Primary STS crude transshipment zone in southern Peloponnese" },
@@ -50,7 +163,8 @@ export default function GeospatialView({
   onSelectVessel, 
   selectedVessel, 
   acoRoute,
-  onClearAcoRoute 
+  onClearAcoRoute,
+  isDemoMode = false,
 }) {
   const mapContainerRef = useRef(null);
   const mapInstanceRef = useRef(null);
@@ -97,15 +211,112 @@ export default function GeospatialView({
   const [playbackProgress, setPlaybackProgress] = useState(0); // 0 to 100
   const [playbackSpeed, setPlaybackSpeed] = useState(1); // 1x, 5x, 20x
   const [playbackPoints, setPlaybackPoints] = useState([]);
+  const [playbackVessel, setPlaybackVessel] = useState(null);
+  const [trajectoryCache, setTrajectoryCache] = useState({});
+  const [livePositions, setLivePositions] = useState({});
   const playbackTimerRef = useRef(null);
+  const trajectoryRequestsRef = useRef(new Map());
+
+  const isDemoFeed = Boolean(isDemoMode || vessels.some(v => v.isDemo) || selectedVessel?.isDemo);
+
+  useEffect(() => {
+    if (isDemoFeed) return undefined;
+
+    let active = true;
+    apiClient('/api/vessels/live')
+      .then(({ data }) => {
+        if (!active || !Array.isArray(data)) return;
+        const positions = {};
+        data.forEach(position => {
+          if (position.lat == null || (position.lng ?? position.lon) == null) return;
+          const lat = Number(position.lat);
+          const lng = Number(position.lng ?? position.lon);
+          if (position.mmsi != null && Number.isFinite(lat) && Number.isFinite(lng)) {
+            positions[String(position.mmsi)] = position;
+          }
+        });
+        setLivePositions(positions);
+      })
+      .catch(error => {
+        console.warn('Unable to load live AIS positions for the map:', error.message);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [isDemoFeed]);
+
+  const displayVessels = useMemo(() => vessels.map(vessel => {
+    const position = isDemoFeed ? null : livePositions[String(vessel.mmsi)];
+    return position ? {
+      ...vessel,
+      lat: Number(position.lat),
+      lng: Number(position.lng ?? position.lon),
+      speed: position.speed ?? vessel.speed,
+      heading: position.heading ?? position.course ?? vessel.heading,
+      last_seen: position.last_seen ?? vessel.last_seen,
+    } : vessel;
+  }), [vessels, livePositions, isDemoFeed]);
+
+  const loadRealTrajectory = useCallback(async (vessel) => {
+    const cached = trajectoryCache[String(vessel.mmsi)];
+    const existing = normalizeTrajectory(cached || vessel.trajectory);
+    if (existing.length > 1) return existing;
+    if (isDemoFeed || !vessel.mmsi) return [];
+
+    const mmsi = String(vessel.mmsi);
+    let request = trajectoryRequestsRef.current.get(mmsi);
+    if (!request) {
+      request = getVesselByMmsi(mmsi).finally(() => {
+        trajectoryRequestsRef.current.delete(mmsi);
+      });
+      trajectoryRequestsRef.current.set(mmsi, request);
+    }
+
+    const result = await request;
+    if (result.isDemo || result.data?.isDemo) return [];
+    const points = normalizeTrajectory(result.data?.trajectory);
+    if (points.length > 1) {
+      setTrajectoryCache(previous => ({ ...previous, [mmsi]: points }));
+      return points;
+    }
+    return [];
+  }, [isDemoFeed, trajectoryCache]);
+
+  useEffect(() => {
+    if (!selectedVessel || isDemoFeed) return;
+    const existing = normalizeTrajectory(
+      trajectoryCache[String(selectedVessel.mmsi)] || selectedVessel.trajectory
+    );
+    if (existing.length > 1) return;
+    loadRealTrajectory(selectedVessel).catch(error => {
+      console.warn(`Unable to load AIS trajectory for ${selectedVessel.mmsi}:`, error.message);
+    });
+  }, [selectedVessel, isDemoFeed, trajectoryCache, loadRealTrajectory]);
 
   // Distinct flags & types for filters
-  const distinctFlags = useMemo(() => ['ALL', ...new Set(vessels.map(v => v.flag))].sort(), [vessels]);
-  const distinctTypes = useMemo(() => ['ALL', ...new Set(vessels.map(v => v.vessel_type))].sort(), [vessels]);
+  const distinctFlags = useMemo(() => ['ALL', ...new Set(displayVessels.map(v => v.flag))].sort(), [displayVessels]);
+  const distinctTypes = useMemo(() => ['ALL', ...new Set(displayVessels.map(v => v.vessel_type))].sort(), [displayVessels]);
+
+  const realGapCorridors = useMemo(() => vessels.flatMap(vessel => (
+    (Array.isArray(vessel.ais_gaps) ? vessel.ais_gaps : [])
+      .map((gap, index) => getGapCorridor(vessel, gap, index))
+      .filter(Boolean)
+  )), [vessels]);
+  const gapCorridors = useMemo(
+    () => (!isDemoFeed && realGapCorridors.length > 0) ? realGapCorridors : MOCK_GAP_CORRIDORS,
+    [isDemoFeed, realGapCorridors]
+  );
+
+  const realEncounterPairs = useMemo(() => buildEncounterPairs(vessels), [vessels]);
+  const encounterPairs = useMemo(
+    () => (!isDemoFeed && realEncounterPairs.length > 0) ? realEncounterPairs : DEMO_ENCOUNTERS,
+    [isDemoFeed, realEncounterPairs]
+  );
 
   // Filtered vessels based on active criteria
   const filteredVessels = useMemo(() => {
-    return vessels.filter(v => {
+    return displayVessels.filter(v => {
       // Search by Name, MMSI, IMO
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase().trim();
@@ -129,7 +340,7 @@ export default function GeospatialView({
 
       // Filter by encounter status
       if (filterEncounterStatus === 'IN_ENCOUNTER') {
-        const inEncounter = DEMO_ENCOUNTERS.some(e => e.source_mmsi === v.mmsi || e.target_mmsi === v.mmsi);
+        const inEncounter = encounterPairs.some(e => e.source_mmsi === v.mmsi || e.target_mmsi === v.mmsi);
         if (!inEncounter) return false;
       }
 
@@ -138,7 +349,7 @@ export default function GeospatialView({
 
       return true;
     });
-  }, [vessels, searchQuery, filterType, filterTier, filterGapStatus, filterEncounterStatus, filterFlag]);
+  }, [displayVessels, searchQuery, filterType, filterTier, filterGapStatus, filterEncounterStatus, filterFlag, encounterPairs]);
 
   const hasActiveFilters = searchQuery || filterType !== 'ALL' || filterTier !== 'ALL' || filterGapStatus !== 'ALL' || filterEncounterStatus !== 'ALL' || filterFlag !== 'ALL';
 
@@ -281,7 +492,7 @@ export default function GeospatialView({
     layersRef.current.gapCorridors.clearLayers();
 
     if (showGapCorridors) {
-      MOCK_GAP_CORRIDORS.forEach(corr => {
+      gapCorridors.forEach(corr => {
         const polyline = L.polyline([corr.from, corr.to], {
           color: '#FF5C65',
           weight: 2.5,
@@ -327,7 +538,7 @@ export default function GeospatialView({
         layersRef.current.gapCorridors.addLayer(lostMarker);
       });
     }
-  }, [showGapCorridors]);
+  }, [showGapCorridors, gapCorridors]);
 
   // Update Major Ports & Hotspots Layer
   useEffect(() => {
@@ -389,10 +600,10 @@ export default function GeospatialView({
 
     layersRef.current.encounters.clearLayers();
 
-    if (showEncounters && vessels.length > 0) {
-      DEMO_ENCOUNTERS.slice(0, 6).forEach(enc => {
-        const v1 = vessels.find(v => v.mmsi === enc.source_mmsi);
-        const v2 = vessels.find(v => v.mmsi === enc.target_mmsi);
+    if (showEncounters && displayVessels.length > 0) {
+      encounterPairs.slice(0, 6).forEach(enc => {
+        const v1 = displayVessels.find(v => v.mmsi === enc.source_mmsi);
+        const v2 = displayVessels.find(v => v.mmsi === enc.target_mmsi);
 
         if (v1 && v2) {
           const latlngs = [[v1.lat, v1.lng], [v2.lat, v2.lng]];
@@ -455,7 +666,7 @@ export default function GeospatialView({
         }
       });
     }
-  }, [showEncounters, vessels]);
+  }, [showEncounters, displayVessels, encounterPairs]);
 
   // Update Trajectories
   useEffect(() => {
@@ -470,7 +681,10 @@ export default function GeospatialView({
         : filteredVessels.filter(v => v.risk_tier === 'CRITICAL_MONITORING' || v.risk_tier === 'ELEVATED_ATTENTION').slice(0, 4);
 
       targets.forEach(v => {
-        const traj = getDemoTrajectory(v.mmsi, v.lat, v.lng, v.speed, v.heading);
+        const points = normalizeTrajectory(trajectoryCache[String(v.mmsi)] || v.trajectory);
+        const traj = points.length > 1
+          ? points
+          : getDemoTrajectory(v.mmsi, v.lat, v.lng, v.speed, v.heading);
         const latlngs = traj.map(pt => [pt.lat, pt.lng]);
 
         if (latlngs.length > 1) {
@@ -497,9 +711,9 @@ export default function GeospatialView({
         }
       });
     }
-  }, [showTrajectories, filteredVessels, selectedVessel]);
+  }, [showTrajectories, filteredVessels, selectedVessel, trajectoryCache]);
 
-  // Update Vessel Markers: SVG ship glyph rotated to heading, colored by anomaly tier
+  // Update vessel markers with heading-oriented ship icons colored by risk tier.
   useEffect(() => {
     const map = mapInstanceRef.current;
     if (!map || !layersRef.current.vessels) return;
@@ -512,15 +726,9 @@ export default function GeospatialView({
 
         // Specific anomaly colors:
         // Normal = #39D98A, Anomalous = #4285F4, Elevated = #F5B942, High-priority = #FF5C65
-        let markerColor = '#39D98A';
+        let markerColor = riskColorForTier(v.risk_tier);
         const isHigh = v.risk_tier === 'CRITICAL_MONITORING';
         const isElevated = v.risk_tier === 'ELEVATED_ATTENTION';
-        const isAnomalous = v.risk_tier === 'MODERATE_INTERACTION';
-
-        if (isHigh) markerColor = '#FF5C65';
-        else if (isElevated) markerColor = '#F5B942';
-        else if (isAnomalous) markerColor = '#4285F4';
-
         const shouldPulse = isHigh || isElevated;
 
         const iconHtml = `
@@ -557,12 +765,11 @@ export default function GeospatialView({
               justify-content: center;
               box-shadow: 0 0 12px ${markerColor}66;
             ">
-              <svg 
-                style="width: 14px; height: 14px; transform: rotate(${v.heading !== undefined ? v.heading : 0}deg); color: ${markerColor};" 
-                viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"
-              >
-                <polygon points="12 2 19 21 12 17 5 21 12 2"></polygon>
-              </svg>
+              <img
+                src="${getShipIconPath(v.vessel_type)}"
+                alt=""
+                style="width: 18px; height: 18px; object-fit: contain; transform: rotate(${v.heading || 0}deg); filter: drop-shadow(0 0 3px ${markerColor});"
+              />
             </div>
           </div>
         `;
@@ -585,7 +792,7 @@ export default function GeospatialView({
         const speedText = v.speed !== undefined ? `${v.speed} kn` : 'Not Reported';
         const headingText = v.heading !== undefined ? `${v.heading}°` : 'Not Reported';
         const lastPositionText = `${v.lat.toFixed(4)}°N, ${v.lng.toFixed(4)}°E`;
-        const lastAisText = v.eta || '2026-10-26 18:30 UTC';
+        const lastAisText = v.last_seen || v.timestamp || v.eta || 'Latest AIS Record';
         const riskPct = v.composite_risk_score !== undefined ? `${(v.composite_risk_score * 100).toFixed(0)}%` : 'N/A';
 
         marker.bindPopup(`
@@ -613,7 +820,7 @@ export default function GeospatialView({
 
             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 4px; font-size: 10px; background: rgba(7, 11, 20, 0.85); padding: 6px; border-radius: 4px; margin-bottom: 8px; border: 1px solid #243249;">
               <div>Last Position: <span style="color: #FFF; font-weight: bold;">${v.lat.toFixed(2)}N, ${v.lng.toFixed(2)}E</span></div>
-              <div>Last AIS Update: <span style="color: #FFF;">Recent</span></div>
+              <div>Last AIS Update: <span style="color: #FFF;">${lastAisText}</span></div>
               <div>Speed: <span style="color: #FFF;">${speedText}</span></div>
               <div>Heading: <span style="color: #FFF;">${headingText}</span></div>
               <div>AIS Gaps: <span style="color: #F5B942;">${v.ais_gap_count ?? 0}</span></div>
@@ -681,16 +888,26 @@ export default function GeospatialView({
   const zoomOut = () => mapInstanceRef.current?.zoomOut();
 
   // Trajectory Playback Scrubber Setup
-  const startTrajectoryPlayback = useCallback((vesselToPlay) => {
-    const target = vesselToPlay || selectedVessel || filteredVessels[0] || vessels[0];
+  const startTrajectoryPlayback = useCallback(async (vesselToPlay) => {
+    const target = vesselToPlay || selectedVessel || filteredVessels[0] || displayVessels[0];
     if (!target) return;
 
-    const traj = getDemoTrajectory(target.mmsi, target.lat, target.lng, target.speed, target.heading);
-    setPlaybackPoints(traj);
+    setPlaybackVessel(target);
+    let points = normalizeTrajectory(trajectoryCache[String(target.mmsi)] || target.trajectory);
+    if (points.length <= 1) {
+      try {
+        points = await loadRealTrajectory(target);
+      } catch (error) {
+        console.warn(`Unable to load AIS trajectory for ${target.mmsi}:`, error.message);
+      }
+    }
+    setPlaybackPoints(points.length > 1
+      ? points
+      : getDemoTrajectory(target.mmsi, target.lat, target.lng, target.speed, target.heading));
     setPlaybackProgress(0);
     setPlaybackActive(true);
     setPlaybackPlaying(true);
-  }, [selectedVessel, filteredVessels, vessels]);
+  }, [selectedVessel, filteredVessels, displayVessels, trajectoryCache, loadRealTrajectory]);
 
   // Playback Loop
   useEffect(() => {
@@ -736,6 +953,8 @@ export default function GeospatialView({
 
       const isInsideGap = p1.event === 'SPEED_REDUCTION' || p1.event === 'STS_RENDEZVOUS_START';
 
+      const markerColor = riskColorForTier(playbackVessel?.risk_tier);
+      const heading = p1.course ?? p1.heading ?? playbackVessel?.heading ?? 0;
       const iconHtml = `
         <div style="
           position: relative;
@@ -751,23 +970,27 @@ export default function GeospatialView({
             position: absolute;
             inset: -4px;
             border-radius: 50%;
-            border: 2px dashed #00D4FF;
+            border: 2px dashed ${markerColor};
             animation: spin 3s linear infinite;
           "></div>
+          ${playbackVessel && (playbackVessel.risk_tier === 'CRITICAL_MONITORING' || playbackVessel.risk_tier === 'ELEVATED_ATTENTION')
+            ? `<div class="vessel-pulse-ring" style="color: ${markerColor};"></div>` : ''}
           <div style="
             width: 22px;
             height: 22px;
-            background: #00D4FF;
+            background: #0B1220;
+            border: 2px solid ${markerColor};
             border-radius: 50%;
-            box-shadow: 0 0 16px #00D4FF;
+            box-shadow: 0 0 16px ${markerColor};
             display: flex;
             align-items: center;
             justify-content: center;
-            color: #070B14;
-            font-weight: bold;
-            font-size: 11px;
           ">
-            ▶
+            <img
+              src="${getShipIconPath(playbackVessel?.vessel_type)}"
+              alt=""
+              style="width: 16px; height: 16px; object-fit: contain; transform: rotate(${heading}deg); filter: drop-shadow(0 0 3px ${markerColor});"
+            />
           </div>
         </div>
       `;
@@ -788,7 +1011,7 @@ export default function GeospatialView({
 
       layersRef.current.playbackMarker.addLayer(pbMarker);
     }
-  }, [playbackActive, playbackPoints, playbackProgress]);
+  }, [playbackActive, playbackPoints, playbackProgress, playbackVessel]);
 
   // Jump to Hotspot preset
   const jumpToHotspot = (lat, lng, zoom) => {
@@ -807,6 +1030,14 @@ export default function GeospatialView({
 
       {/* Top Left: Filter Bar & Tactical Layer Toggles */}
       <div className="absolute top-4 left-4 z-20 flex flex-col space-y-2 pointer-events-auto max-w-sm">
+
+        <div className={`w-fit rounded border px-2 py-1 text-[9px] font-mono font-bold tracking-wider ${
+          isDemoFeed
+            ? 'border-risk-warning/50 bg-navy-card/90 text-risk-warning'
+            : 'border-risk-success/50 bg-navy-card/90 text-risk-success'
+        }`}>
+          {isDemoFeed ? 'DEMO TELEMETRY ADAPTER' : 'LIVE AIS BACKEND FEED'}
+        </div>
         
         {/* Search & Filter Trigger Bar */}
         <div className="glass-panel rounded-lg p-2.5 shadow-panel space-y-2 text-xs font-mono text-text-primary">
