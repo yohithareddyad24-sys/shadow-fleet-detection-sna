@@ -168,109 +168,36 @@ def run_aco_path(source: str, destination: str):
     return result.to_dict()  # Includes disclaimer and hops
 ```
 
+## Live AIS Dashboard
 
----
+The existing FastAPI application scans `raw\`, `data\raw\`, and the sibling
+`shadow-fleet-detection-sna\data\raw\` directory for CSV, JSON, Parquet, and XLSX
+files (including each worksheet in an XLSX workbook). Set `SHADOW_FLEET_RAW_DIR`
+to override those locations. AIS data is normalized across common MMSI, IMO,
+vessel-name, position, course, speed, flag, type, and timestamp column aliases,
+then merged by MMSI and cached until a source file changes. Files or workbook
+sheets without a recognizable MMSI column are skipped. Proximity edges are
+oriented by first observation time within the same spatial/time bucket; this
+ordering is a graph convention, not proof of a transfer or encounter.
 
----
+Install backend dependencies and start the API from this project directory:
 
-## 6. Backend Service & Live Data Processing Subsystem
-
-The backend subsystem provides automated data ingestion, persistent storage, and REST APIs for the frontend user interface.
-
-### A. Subsystem Architecture
-1. **Ingestion Worker (`app/pipeline/ingest.py`):** Connects to the satellite AIS WebSocket stream (`wss://stream.aisstream.io/v0/stream`), parses `PositionReport` and `ShipStaticData` messages, validates coordinate boundaries and speeds via `app/pipeline/validate.py`, and executes batch upserts into SQLite. Includes local simulation mode for offline testing.
-2. **Analysis Engine (`app/pipeline/analyze.py`):** Runs periodically (every 5 minutes) in the background:
-   - Identifies **Dark AIS Gaps** (> 60 minutes silence).
-   - Detects **Ship-to-Ship (STS) Rendezvous** events using spatial-temporal grid indexing (vessels within 0.5 NM drifting < 3 knots for > 30 minutes).
-   - Feeds events into the NetworkX graph builder and executes composite risk scoring.
-3. **Database Layer (`app/db.py`):** SQLite database (`shadowfleet.db`) with tables: `vessels`, `positions` (indexed on MMSI and timestamp), `interactions`, and `risk_results`.
-
----
-
-## 7. Running the Platform (3 Terminals)
-
-Ensure you are inside the repository folder and your virtual environment is active in each terminal window before running:
-
-### Terminal 1: FastAPI Backend Service
-```bash
-# Mac / Linux:
-source .venv/bin/activate
-python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
-
-# Windows:
-.venv\Scripts\activate
-python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
-```
-* **Interactive Swagger UI:** [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs)
-* **ReDoc Documentation:** [http://127.0.0.1:8000/redoc](http://127.0.0.1:8000/redoc)
-
-### Terminal 2: Satellite AIS Ingestion Worker
-```bash
-# Mac / Linux:
-source .venv/bin/activate
-python -m app.pipeline.ingest
-
-# Windows:
-.venv\Scripts\activate
-python -m app.pipeline.ingest
+```powershell
+pip install -r requirements.txt
+python -m uvicorn server:app --reload --port 8000
 ```
 
-### Terminal 3: Periodic Automated Analysis Job
-```bash
-# Mac / Linux:
-source .venv/bin/activate
-python -m app.pipeline.analyze --loop
+In another terminal, start the existing Vite frontend from `frontend\`:
 
-# Windows:
-.venv\Scripts\activate
-python -m app.pipeline.analyze --loop
+```powershell
+npm run dev
 ```
 
----
-
-## 8. REST API Reference (Frontend Contract)
-
-All endpoints return JSON and have CORS enabled for frontend clients (`localhost:3000` / `localhost:5173`):
-
-| Method | Endpoint | Description | Query / Body Parameters |
-| :--- | :--- | :--- | :--- |
-| `GET` | `/health` | Health check & database connection status | None |
-| `GET` | `/api/vessels` | Search vessels by MMSI or vessel name | `?search=string` |
-| `GET` | `/api/vessels/live` | Latest GPS position of all vessels for map markers | None |
-| `GET` | `/api/vessels/{mmsi}` | Deep profile, risk breakdown, and connected peers | `mmsi` (path) |
-| `GET` | `/api/vessels/{mmsi}/trajectory` | Historical GPS track points for map polylines | `?hours=24` |
-| `GET` | `/api/risk/ranking` | Top ranked vessels by composite risk score | `?top=20` |
-| `GET` | `/api/network/graph` | Attributed nodes and edges for network visualizer | None |
-| `GET` | `/api/network/communities` | Disjoint network clusters / communities | None |
-| `POST` | `/api/aco/path` | Ant Colony Optimization multi-hop pathfinder | `{"source_mmsi": "...", "destination_mmsi": "..."}` |
-| `GET` | `/api/status/ingestion` | Real-time ingestion stream heartbeat & message count | None |
-
----
-
-## 9. Automated Testing & Continuous Integration
-
-### Test Suite Execution
-Run all 28 unit and integration tests across backend, data pipeline, and analytics:
-
-```bash
-# Mac / Linux:
-source .venv/bin/activate
-pytest tests/ -v
-
-# Windows:
-.venv\Scripts\activate
-pytest tests/ -v
-```
-
-**Test Results:**
-* `tests/test_graph_builder.py`: 5 passed
-* `tests/test_sna_metrics.py`: 4 passed
-* `tests/test_risk_scoring.py`: 3 passed
-* `tests/test_aco_optimizer.py`: 5 passed
-* `tests/test_validate.py`: 4 passed
-* `tests/test_api.py`: 6 passed
-* `tests/test_pipeline.py`: 1 passed
-* **Total:** **28 passed in 0.59s (100% green)**
-
-### GitHub Actions CI
-Automated testing is configured in `.github/workflows/ci.yml`. Every push and pull request to `main` automatically sets up Python 3.11, initializes the database, and executes the full test suite.
+At startup the dashboard requests the 24 highest-risk vessels, the SNA graph,
+ACO pheromone scores, and analytics from `http://localhost:8000`; enforcement
+dispatches are posted to `/api/alerts`. When the API is unavailable it retains
+its built-in 24-vessel demonstration dataset. Isolation Forest anomalies are used
+to generate triage labels for the Random Forest because the raw AIS files do
+not provide verified illicit-activity labels; the resulting scores are
+exploratory indicators, not independently validated probabilities or findings
+of misconduct.

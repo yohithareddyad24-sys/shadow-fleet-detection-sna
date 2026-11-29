@@ -1,16 +1,12 @@
-# Secrets and Virtual Environments
 .venv/
-.env
-
-# Database and Cache
-*.db
-*.sqlite3
+**/.venv/
+node_modules/
+**/node_modules/
 __pycache__/
-*.pyc
+**/__pycache__/
 .pytest_cache/
-
-# System Junk
-.DS_Store
-
-# Stream recordings
+**/.pytest_cache/
+raw/
+**/raw/
 data/raw/
+**/data/raw/

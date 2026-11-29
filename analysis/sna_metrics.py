@@ -57,10 +57,21 @@ def compute_sna_metrics(
         w = data.get(weight_attribute, 1.0)
         data["distance"] = 1.0 / max(w, 0.001)
 
-    betweenness_centrality = nx.betweenness_centrality(G_dist, weight="distance", normalized=True)
-
-    # 4. Closeness Centrality
-    closeness_centrality = nx.closeness_centrality(G_dist, distance="distance")
+    if G.number_of_nodes() > 1000:
+        betweenness_centrality = nx.betweenness_centrality(
+            G_dist,
+            k=min(500, G.number_of_nodes()),
+            weight="distance",
+            normalized=True,
+            seed=42,
+        )
+        # Exact all-node closeness is too expensive for large AIS interaction graphs.
+        closeness_centrality = {node: 0.0 for node in G}
+    else:
+        betweenness_centrality = nx.betweenness_centrality(
+            G_dist, weight="distance", normalized=True
+        )
+        closeness_centrality = nx.closeness_centrality(G_dist, distance="distance")
 
     # 5. Clustering Coefficient (for undirected, or converted undirected copy)
     if is_directed:
