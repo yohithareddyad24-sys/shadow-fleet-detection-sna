@@ -281,14 +281,14 @@
           <div class="glass-panel rounded-3xl p-6 sm:p-8 grid grid-cols-1 xl:grid-cols-12 items-center gap-6">
             <!-- Left Side: Project Title & Problem Statement -->
             <div class="xl:col-span-7 space-y-3">
-              <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-400/15 border border-amber-300/30 text-amber-200 text-[11px] font-mono">
+              <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-400/15 border border-amber-300/30 text-amber-200 text-xs font-mono">
                 <span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
                 GLOBAL MARITIME SURVEILLANCE &bull; AIS + SATELLITE INTELLIGENCE
               </div>
-              <h1 class="text-3xl sm:text-5xl font-extrabold tracking-tight text-white leading-[1.1] drop-shadow-[0_6px_28px_rgba(0,0,0,0.65)]">
+              <h1 class="text-3xl sm:text-[2.5rem] font-extrabold tracking-tight text-white leading-[1.1] drop-shadow-[0_6px_28px_rgba(0,0,0,0.65)]">
                 AI-Powered <span class="bg-gradient-to-r from-sky-300 via-white to-amber-300 bg-clip-text text-transparent">Shadow Fleet</span> Detection
               </h1>
-              <p class="text-sm sm:text-base text-slate-200/90 leading-relaxed max-w-2xl">
+              <p class="text-[13px] sm:text-[15px] text-slate-200/90 leading-relaxed max-w-2xl">
                 Sanctioned oil tankers and dark vessels routinely disable AIS transponders, spoof their identities, and conduct illicit ship-to-ship crude transfers across unmonitored high-seas corridors—threatening maritime security, coastal ecosystems, and global trade compliance.
               </p>
             </div>
@@ -374,14 +374,14 @@
                   <g transform="translate(16, 14)">
                     <rect width="178" height="34" rx="8" fill="#05060A" fill-opacity="0.76" stroke="#38BDF8" stroke-opacity="0.4" />
                     <circle cx="14" cy="17" r="4" fill="#38BDF8" />
-                    <text x="24" y="15" fill="#F8FAFC" font-size="9.5" font-weight="700">AIS + SATELLITE FUSION</text>
-                    <text x="24" y="26" fill="#94A3B8" font-size="8">Dark-Gap &amp; Spoofing Detection</text>
+                    <text x="24" y="15" fill="#F8FAFC" font-size="12.5" font-weight="700">AIS + SATELLITE FUSION</text>
+                    <text x="24" y="26" fill="#94A3B8" font-size="10.5">Dark-Gap &amp; Spoofing Detection</text>
                   </g>
                   <g transform="translate(486, 14)">
                     <rect width="178" height="34" rx="8" fill="#05060A" fill-opacity="0.76" stroke="#F59E0B" stroke-opacity="0.45" />
                     <circle cx="14" cy="17" r="4" fill="#F59E0B" />
-                    <text x="24" y="15" fill="#FEF3C7" font-size="9.5" font-weight="700">ILLICIT STS CORRIDORS</text>
-                    <text x="24" y="26" fill="#FCD34D" font-size="8">High-Seas Oil Transfer Tracking</text>
+                    <text x="24" y="15" fill="#FEF3C7" font-size="12.5" font-weight="700">ILLICIT STS CORRIDORS</text>
+                    <text x="24" y="26" fill="#FCD34D" font-size="10.5">High-Seas Oil Transfer Tracking</text>
                   </g>
                 </svg>
               </div>
@@ -1556,7 +1556,7 @@
             let curHeading = vessel.heading;
 
             if (pathPts && pathPts.length > 2) {
-              const speedFactor = vessel.tier === 'RED' ? 0.34 : vessel.tier === 'YELLOW' ? 0.28 : 0.22;
+              const speedFactor = vessel.tier === 'RED' ? 0.20 : vessel.tier === 'YELLOW' ? 0.17 : 0.13;
               const t = (mapState.tick * speedFactor + entry.phase) % 1;
               const exactIdx = t * (pathPts.length - 1);
               const i0 = Math.floor(exactIdx);
@@ -2076,7 +2076,7 @@
               stroke="${highlight ? '#f59e0b' : '#475569'}"
               stroke-width="${highlight ? 3.2 : 1.6}"
               marker-end="${highlight ? 'url(#mAmber)' : 'url(#mCyan)'}" />
-            ${label ? `<text x="${mx}" y="${my}" text-anchor="middle" font-size="9.5" font-weight="700" font-family="JetBrains Mono" fill="#fde047">${label}</text>` : ''}
+            ${label ? `<text x="${mx}" y="${my}" text-anchor="middle" font-size="12.5" font-weight="700" font-family="JetBrains Mono" fill="#fde047">${label}</text>` : ''}
           `;
         }).join('');
         nodesLayer.innerHTML = VESSELS.map(vessel => {
@@ -2088,8 +2088,8 @@
           return `
             <g transform="translate(${point.x}, ${point.y})" onclick="selectVessel('${vessel.id}', true)" style="cursor:pointer;">
               <circle r="${radius}" fill="${color}" stroke="#ffffff" stroke-width="2.2" />
-              <text y="${radius + 14}" text-anchor="middle" font-size="9.5" font-weight="800" fill="#ffffff">${shortName}</text>
-              <text y="${radius + 26}" text-anchor="middle" font-size="8.5" font-family="JetBrains Mono" fill="#94a3b8">${metrics}</text>
+              <text y="${radius + 14}" text-anchor="middle" font-size="12.5" font-weight="800" fill="#ffffff">${shortName}</text>
+              <text y="${radius + 26}" text-anchor="middle" font-size="10.5" font-family="JetBrains Mono" fill="#94a3b8">${metrics}</text>
             </g>
           `;
         }).join('');
@@ -2112,7 +2112,7 @@
               stroke-width="${hi ? 3.2 : 1.6}"
               marker-end="${hi ? 'url(#mAmber)' : 'url(#mCyan)'}" />
             <rect x="${mx - 44}" y="${my - 10}" width="88" height="16" rx="4" fill="#020814" stroke="${hi ? '#f59e0b' : '#334155'}" stroke-width="0.8" />
-            <text x="${mx}" y="${my + 1}" text-anchor="middle" font-size="9.5" font-weight="700" font-family="JetBrains Mono" fill="${hi ? '#fde047' : '#94a3b8'}">${e.label}</text>
+            <text x="${mx}" y="${my + 1}" text-anchor="middle" font-size="12.5" font-weight="700" font-family="JetBrains Mono" fill="${hi ? '#fde047' : '#94a3b8'}">${e.label}</text>
           `;
         }).join('');
 
@@ -2129,7 +2129,7 @@
           <g transform="translate(${n.x}, ${n.y})">
             <circle r="${n.r}" fill="${n.color}" stroke="#ffffff" stroke-width="2.2" />
             <text y="${n.r + 15}" text-anchor="middle" font-size="11" font-weight="800" fill="#ffffff">${n.name}</text>
-            <text y="${n.r + 28}" text-anchor="middle" font-size="9.5" font-family="JetBrains Mono" fill="#94a3b8">${n.sub}</text>
+            <text y="${n.r + 28}" text-anchor="middle" font-size="12.5" font-family="JetBrains Mono" fill="#94a3b8">${n.sub}</text>
           </g>
         `).join('');
       }
@@ -2143,7 +2143,7 @@
         timelineSvg.innerHTML = `
           ${[25, 60, 95, 130].map((y, idx) => `
             <line x1="30" y1="${y}" x2="325" y2="${y}" stroke="rgba(255,255,255,0.08)" />
-            <text x="24" y="${y + 3}" text-anchor="end" font-size="8.5" fill="#94a3b8">${9 - idx * 3}</text>
+            <text x="24" y="${y + 3}" text-anchor="end" font-size="10.5" fill="#94a3b8">${9 - idx * 3}</text>
           `).join('')}
           <polyline fill="none" stroke="#ef4444" stroke-width="2.5" points="${toPoly(ptsAegean)}" />
           <polyline fill="none" stroke="#f59e0b" stroke-width="2.2" points="${toPoly(ptsPacific)}" />
@@ -2199,7 +2199,7 @@
         const portsMarkup = Object.values(portNodes).map(p => `
           <g transform="translate(${p.x}, ${p.y})">
             <circle r="7" fill="#06b6d4" stroke="#ffffff" stroke-width="1.5" />
-            <text y="-10" text-anchor="middle" font-size="9.5" font-weight="700" font-family="JetBrains Mono" fill="#67e8f9">${p.name}</text>
+            <text y="-10" text-anchor="middle" font-size="12.5" font-weight="700" font-family="JetBrains Mono" fill="#67e8f9">${p.name}</text>
           </g>
         `).join('');
 
@@ -2210,7 +2210,7 @@
             <g transform="translate(${s.x}, ${s.y})" onclick="selectVessel('${s.id}', true)" style="cursor:pointer;">
               <rect x="-10" y="-10" width="20" height="20" rx="3" fill="#030914" stroke="${col}" stroke-width="2" />
               <circle r="3.5" fill="${col}" />
-              <text y="19" text-anchor="middle" font-size="8.5" font-weight="700" fill="#f8fafc">${shortName}</text>
+              <text y="19" text-anchor="middle" font-size="10.5" font-weight="700" fill="#f8fafc">${shortName}</text>
             </g>
           `;
         }).join('');
@@ -2264,7 +2264,7 @@
           ${[0, 7, 14, 21, 28].map(val => {
             const y = 195 - (val / maxVal) * 165;
             return `<line x1="40" y1="${y}" x2="660" y2="${y}" stroke="rgba(255,255,255,0.08)" />
-                    <text x="32" y="${y + 3}" text-anchor="end" font-size="9.5" fill="#94a3b8">${val}</text>`;
+                    <text x="32" y="${y + 3}" text-anchor="end" font-size="12.5" fill="#94a3b8">${val}</text>`;
           }).join('')}
           <polyline fill="none" stroke="#38bdf8" stroke-width="2.2" points="${toPts(gapSeries)}" />
           <polyline fill="none" stroke="#f59e0b" stroke-width="2.4" points="${toPts(obsSeries)}" />
@@ -2303,13 +2303,13 @@
             return `
               <rect x="${gx}" y="${195 - hGaps}" width="15" height="${hGaps}" rx="3" fill="#38bdf8" />
               <rect x="${gx + 18}" y="${195 - hSts}" width="15" height="${hSts}" rx="3" fill="#f59e0b" />
-              <text x="${gx + 16}" y="214" text-anchor="middle" font-size="9.5" fill="#cbd5e1">${d.w}</text>
+              <text x="${gx + 16}" y="214" text-anchor="middle" font-size="12.5" fill="#cbd5e1">${d.w}</text>
             `;
           }).join('')}
           <rect x="255" y="10" width="10" height="10" rx="2" fill="#38bdf8" />
-          <text x="270" y="19" font-size="9.5" fill="#cbd5e1">AIS Dark Gaps</text>
+          <text x="270" y="19" font-size="12.5" fill="#cbd5e1">AIS Dark Gaps</text>
           <rect x="355" y="10" width="10" height="10" rx="2" fill="#f59e0b" />
-          <text x="370" y="19" font-size="9.5" fill="#cbd5e1">Illegal STS</text>
+          <text x="370" y="19" font-size="12.5" fill="#cbd5e1">Illegal STS</text>
         `;
       }
 
@@ -2323,15 +2323,15 @@
                     <text x="34" y="${y + 3}" text-anchor="end" font-size="9" fill="#94a3b8">${p}%</text>`;
           }).join('')}
           <line x1="40" y1="${185 - 0.75 * 150}" x2="460" y2="${185 - 0.75 * 150}" stroke="#ef4444" stroke-dasharray="4 3" stroke-width="1.2" />
-          <text x="456" y="${185 - 0.75 * 150 - 5}" text-anchor="end" font-size="8.5" fill="#fca5a5" font-family="JetBrains Mono">RED ALERT THRESHOLD (75%)</text>
+          <text x="456" y="${185 - 0.75 * 150 - 5}" text-anchor="end" font-size="10.5" fill="#fca5a5" font-family="JetBrains Mono">RED ALERT THRESHOLD (75%)</text>
           <path d="M 45,162 Q 165,135 260,88 T 455,42 L 455,185 L 45,185 Z" fill="rgba(239, 68, 68, 0.16)" />
           <path d="M 45,162 Q 165,135 260,88 T 455,42" fill="none" stroke="#ef4444" stroke-width="2.8" />
           <path d="M 45,174 Q 175,166 280,152 T 455,132" fill="none" stroke="#38bdf8" stroke-width="2.4" />
           <text x="50" y="206" font-size="9" fill="#94a3b8">0h AIS Gap</text>
           <text x="250" y="206" text-anchor="middle" font-size="9" fill="#94a3b8">12h Offshore Loitering</text>
           <text x="455" y="206" text-anchor="end" font-size="9" fill="#94a3b8">24h+ Dark STS</text>
-          <text x="330" y="34" font-size="9.5" font-weight="700" fill="#fca5a5">Unlimited Danger Zone (92%)</text>
-          <text x="335" y="122" font-size="9.5" font-weight="700" fill="#7dd3fc">Limited EEZ (35%)</text>
+          <text x="330" y="34" font-size="12.5" font-weight="700" fill="#fca5a5">Unlimited Danger Zone (92%)</text>
+          <text x="335" y="122" font-size="12.5" font-weight="700" fill="#7dd3fc">Limited EEZ (35%)</text>
         `;
       }
 
@@ -2355,10 +2355,10 @@
           const y = 16 + idx * 40;
           const barW = (t.count / maxTierCount) * 165;
           return `
-            <text x="8" y="${y + 12}" font-size="10.5" font-weight="700" fill="#e2e8f0">${t.label}</text>
+            <text x="8" y="${y + 12}" font-size="12.5" font-weight="700" fill="#e2e8f0">${t.label}</text>
             <rect x="8" y="${y + 17}" width="245" height="10" rx="5" fill="rgba(255,255,255,0.08)" />
             <rect x="8" y="${y + 17}" width="${barW * 1.4}" height="10" rx="5" fill="${t.color}" />
-            <text x="262" y="${y + 25}" font-size="10.5" font-weight="800" font-family="JetBrains Mono" fill="${t.color}">${t.count} ships</text>
+            <text x="262" y="${y + 25}" font-size="12.5" font-weight="800" font-family="JetBrains Mono" fill="${t.color}">${t.count} ships</text>
           `;
         }).join('');
       }
@@ -2377,7 +2377,7 @@
           const h = (m.val / 100) * 135;
           return `
             <rect x="${x}" y="${162 - h}" width="34" height="${h}" rx="5" fill="${m.col}" />
-            <text x="${x + 17}" y="${156 - h}" text-anchor="middle" font-size="9.5" font-weight="800" fill="#ffffff">${m.val}%</text>
+            <text x="${x + 17}" y="${156 - h}" text-anchor="middle" font-size="12.5" font-weight="800" fill="#ffffff">${m.val}%</text>
             <text x="${x + 17}" y="180" text-anchor="middle" font-size="9" fill="#cbd5e1">${m.name}</text>
           `;
         }).join('');
